@@ -53,12 +53,18 @@ fi
 
 # create a temporary file for the private key. ssh-keygen expects a file
 PRIV_KEY_FILE=$(mktemp)
+
+cleanup() {
+	rm -f "$PRIV_KEY_FILE"
+	rm -f "$PRIV_KEY_FILE.pub"
+}
+
 chmod 600 "$PRIV_KEY_FILE"
-trap 'rm -f "$PRIV_KEY_FILE"' EXIT
+trap 'cleanup' EXIT
 
 # fetch the private key from sec2m
 # `< /dev/tty` redirects inputs to sec2m and `2> /dev/tty` outputs sec2m's stderr to the terminal
-sec2m get /work/git/sign.priv > "$PRIV_KEY_FILE" < /dev/tty 2> /dev/tty
+sec2m eval "get /work/git/sign.priv | exec tee  \"$PRIV_KEY_FILE\" | get /work/git/sign.pub | exec tee \"$PRIV_KEY_FILE.pub\"" < /dev/tty 2> /dev/tty
 
 # sign the target file using the parameters. ssh-keygen outputs to "$TARGET_FILE.sig", which is the file git already expects
 ssh-keygen -Y sign -n "$NAMESPACE" -f "$PRIV_KEY_FILE" "$TARGET_FILE"

@@ -32,7 +32,7 @@ printf "Copied to clipboard and will be cleared after 10 seconds."
 
     # Only clear if the current clipboard content is still what we put in, preventing from accidentally wiping newer clipboard entries.
     if [ "$(wl-paste)" = "$data" ]; then
-        wl-copy --clear
+        wl-copy ""
     fi
 ) </dev/null >/dev/null 2>&1 &
 

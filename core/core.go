@@ -404,15 +404,15 @@ func (s *Session) VaultChange(
 	// get the old plaintext inner encryption key
 	oldPlaintextInnerEncKey, err := oldInnerEncKey.Get(tmpSKey, s.Header.SEAlgo)
 	tmpSKey.Dealloc() // we do not need generated tmp session key anymore. It was used only to encrypt oldInnerEncKey
-	defer oldPlaintextInnerEncKey.Dealloc() // ensure old key cleared from memory
 	if err != nil {return err}
+	defer oldPlaintextInnerEncKey.Dealloc() // ensure old key cleared from memory
 
 	oldEncAlgo := s.Header.SEAlgo
 
 	// Decrypt the current inner encryption key
 	expectedInnEncKey, err := s.InnEncKey.Get(s.SessionKey, s.Header.SEAlgo)
-	defer expectedInnEncKey.Dealloc()
 	if err != nil { return err }
+	defer expectedInnEncKey.Dealloc()
 
 	// Compare them and give error if they do not match
 	if !bytes.Equal(oldPlaintextInnerEncKey.Bytes, expectedInnEncKey.Bytes) {
@@ -597,19 +597,19 @@ func (s *Session) SaveAs(filePath string) error {
 func (s *Session) Get(key string) (*securemem.ByteSlice, error) {
 	// key must be a file path string.
 	if !PathRegexp.MatchString(key) || strings.HasSuffix(key, "/") {
-		return &securemem.ByteSlice{}, errors.New("key must be a filepath string")
+		return &securemem.ByteSlice{Dealloc:func()error{return nil}}, errors.New("key must be a filepath string")
 	}
 	// If it does not have slash at the start, join it to the current working directory.
 	if !strings.HasPrefix(key, "/") { key = path.Join(s.Pwd, key) }
 
 	entry, found := s.EntryMap[key]
 
-	if !found { return &securemem.ByteSlice{}, errors.New("not found") }
+	if !found { return &securemem.ByteSlice{Dealloc:func()error{return nil}}, errors.New("not found") }
 
 	// Decrypt the inner encryption key
 	plainInnEncKey, err := s.InnEncKey.Get(s.SessionKey, s.Header.SEAlgo)
 	defer plainInnEncKey.Dealloc()
-	if err != nil {return &securemem.ByteSlice{}, err}
+	if err != nil {return &securemem.ByteSlice{Dealloc:func()error{return nil}}, err}
 
 	// Decrypt and return the value with the inner encryption key
 	value, err := unencryptData(entry.Value, entry.Nonce, plainInnEncKey, s.Header.SEAlgo)
@@ -784,15 +784,15 @@ func (s *Session) Mv(oldKey, newKey string) error {
 
 	// Decrypt the inner encryption key
 	plainInnEncKey, err := s.InnEncKey.Get(s.SessionKey, s.Header.SEAlgo)
-	defer plainInnEncKey.Dealloc()
 	if err != nil {return err}
+	defer plainInnEncKey.Dealloc()
 
 	// Decrypt the value with the inner encryption key.
 	// Put needs it in plaintext.
 	value, err := unencryptData(entry.Value, entry.Nonce, plainInnEncKey, s.Header.SEAlgo)
-	defer value.Dealloc()
 	plainInnEncKey.Dealloc()
 	if err != nil {return err}
+	defer value.Dealloc()
 
 	err = s.Put(newKey, entry.MTime, value)
 	value.Dealloc()
@@ -905,11 +905,11 @@ func (s *Session) Genv(name string) (*securemem.ByteSlice, error) {
 		plainVal, err := unencryptData(
 			s.EnvMap[name].EncryptedValue, s.EnvMap[name].Nonce, s.SessionKey, s.Header.SEAlgo,
 		)
-		if err != nil { return &securemem.ByteSlice{}, err }
+		if err != nil { return &securemem.ByteSlice{Dealloc:func()error{return nil}}, err }
 
 		return plainVal, err
 	}
-	return &securemem.ByteSlice{}, nil
+	return &securemem.ByteSlice{Dealloc:func()error{return nil}}, nil
 }
 // Delete an environment variable
 func (s *Session) Renv(name string) {
@@ -977,19 +977,22 @@ func getVaultKeys(
 
 	// Determine the key length based on the seAlgorithm
 	keylen, exists := encAlgoToKeylen[seAlgorithm]
-	if !exists { return &securemem.ByteSlice{},nil,nil,nil, errors.New("unsupported encryption algorithm for key length") }
+	if !exists {
+		return &securemem.ByteSlice{Dealloc:func()error{return nil}},
+		nil,nil,nil, errors.New("unsupported encryption algorithm for key length") }
 
 	if keylen != 32 {
-		return &securemem.ByteSlice{}, nil, nil, nil, errors.New("currently only logic for 32 byte symmetric encryption keys is implemented")
+		return &securemem.ByteSlice{Dealloc:func()error{return nil}},
+		nil, nil, nil, errors.New("currently only logic for 32 byte symmetric encryption keys is implemented")
 	}
 
 	// Create a new random session key
 	sessionKey,err := securemem.Alloc(keylen, securemem.WithLocking(true))
-	if err != nil { return &securemem.ByteSlice{},nil,nil,nil,err }
+	if err != nil { return &securemem.ByteSlice{Dealloc:func()error{return nil}},nil,nil,nil,err }
 
 	if _, err := io.ReadFull(rand.Reader, sessionKey.Bytes); err != nil {
 		sessionKey.Dealloc()
-		return &securemem.ByteSlice{},nil,nil,nil,err
+		return &securemem.ByteSlice{Dealloc:func()error{return nil}},nil,nil,nil,err
 	}
 
 	deriveSecureKey := func(prefix []byte) (*Key, error) {
@@ -1018,13 +1021,13 @@ func getVaultKeys(
 	}
 
 	out,err := deriveSecureKey([]byte("out_key"))
-	if err!=nil {return &securemem.ByteSlice{}, nil, nil, nil, err}
+	if err!=nil {return &securemem.ByteSlice{Dealloc:func()error{return nil}}, nil, nil, nil, err}
 
 	inn, err := deriveSecureKey([]byte("inn_key"))
-	if err!=nil {return &securemem.ByteSlice{}, nil, nil, nil, err}
+	if err!=nil {return &securemem.ByteSlice{Dealloc:func()error{return nil}}, nil, nil, nil, err}
 
 	mac, err := deriveSecureKey([]byte("mac_key"))
-	if err!=nil {return &securemem.ByteSlice{}, nil, nil, nil, err}
+	if err!=nil {return &securemem.ByteSlice{Dealloc:func()error{return nil}}, nil, nil, nil, err}
 
 	return sessionKey, out, inn, mac, nil
 }
@@ -1085,7 +1088,8 @@ func unencryptData(ciphertext []byte, iv_nonce []byte, enckey *securemem.ByteSli
 	case Encrypt_AES_CBC_256:
 
 		if len(ciphertext)%aes.BlockSize != 0 {
-			return &securemem.ByteSlice{}, errors.New("decryption failed: ciphertext length is not a multiple of block size")
+			return &securemem.ByteSlice{Dealloc:func()error{return nil}},
+			errors.New("decryption failed: ciphertext length is not a multiple of block size")
 		}
 
 		// Initialize AES-CBC
@@ -1094,7 +1098,10 @@ func unencryptData(ciphertext []byte, iv_nonce []byte, enckey *securemem.ByteSli
 
 		// Securely allocate memory for the plaintext
 		paddedPlaintext, err := securemem.Alloc(len(ciphertext))
-		if err != nil {return &securemem.ByteSlice{}, fmt.Errorf("secure allocation failed: %w", err)}
+		if err != nil {
+			return &securemem.ByteSlice{Dealloc:func()error{return nil}}, 
+			fmt.Errorf("secure allocation failed: %w", err)
+		}
 
 		// Decrypt to paddedPlaintext using the key and iv_nonce
 
@@ -1123,7 +1130,8 @@ func unencryptData(ciphertext []byte, iv_nonce []byte, enckey *securemem.ByteSli
 		unpaddedLen, err := pkcs7Unpad(paddedPlaintext, aes.BlockSize)
 		if err != nil {
 			paddedPlaintext.Dealloc() // wipe the allocated memory if an error happens
-			return &securemem.ByteSlice{}, errors.New("decryption failed: invalid padding")
+			return &securemem.ByteSlice{Dealloc:func()error{return nil}},
+			errors.New("decryption failed: invalid padding")
 		}
 
 		// return the unpadded part of the paddedPlaintext along with the deallocation function of it
@@ -1133,15 +1141,18 @@ func unencryptData(ciphertext []byte, iv_nonce []byte, enckey *securemem.ByteSli
 		// Ensure the nonce matches xchacha20's expectations
 		if len(iv_nonce) > chacha20.NonceSizeX { iv_nonce = iv_nonce[:chacha20.NonceSizeX] }
 		if len(iv_nonce) != chacha20.NonceSizeX {
-			return &securemem.ByteSlice{}, errors.New("decryption failed: invalid nonce length for XChaCha20")
+			return &securemem.ByteSlice{Dealloc:func()error{return nil}},
+			errors.New("decryption failed: invalid nonce length for XChaCha20")
 		}
 
 		cipher, err := chacha20.NewUnauthenticatedCipher(enckey.Bytes, iv_nonce)
-		if err != nil { return &securemem.ByteSlice{}, err }
+		if err != nil { return &securemem.ByteSlice{Dealloc:func()error{return nil}}, err }
 
 		// Securely allocate memory for the plaintext
 		plaintext, err := securemem.Alloc(len(ciphertext))
-		if err != nil {return &securemem.ByteSlice{}, fmt.Errorf("secure allocation failed: %w", err)}
+		if err != nil {
+			return &securemem.ByteSlice{Dealloc:func()error{return nil}},
+			fmt.Errorf("secure allocation failed: %w", err)}
 
 		// Direct XOR stream back into plaintext
 		cipher.XORKeyStream(plaintext.Bytes, ciphertext)
@@ -1149,7 +1160,8 @@ func unencryptData(ciphertext []byte, iv_nonce []byte, enckey *securemem.ByteSli
 		return plaintext, nil
 
 	default:
-		return &securemem.ByteSlice{}, errors.New("UnencryptData: unsupported encryption algorithm")
+		return &securemem.ByteSlice{Dealloc:func()error{return nil}},
+		errors.New("UnencryptData: unsupported encryption algorithm")
 	}
 }
 

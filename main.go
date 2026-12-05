@@ -476,8 +476,8 @@ func processCommand(sess *core.Session, stdin io.Reader, stdout io.Writer, args 
 
 		var epath = getArgs[0]
 		val, err := sess.Get(string(epath.Bytes))
-		defer val.Dealloc()
 		if err != nil { return err }
+		defer val.Dealloc()
 
 		stdout.Write(val.Bytes)
 

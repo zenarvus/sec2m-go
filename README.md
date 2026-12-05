@@ -200,6 +200,8 @@ To import everything from flat list, use the following command in shell:
 
 **>** Use Wayland instead of X11. It prevents other processes from keylogging your inputs and stealing your master key.
 
+**>** Do not add `input` group to your user. If you do, any process can directly read the keystrokes from `/dev/input/` devices and bypass wayland's keylogging isolation. The same is true for the `video` group as they can use it to monitor your screen.
+
 **>** Set `ptrace_scope` to `1`. It prevents unrelated processes from attaching debuggers or analyzing the memory of others processes.
 
 **>** Place helper scripts to a directory owned by root and disable write permissions for them. A malware must not be able to modify the helpers you execute in the vault. Otherwise, they can make those scripts steal your secrets.
